@@ -31,8 +31,6 @@ const Win = struct {
 const App = struct {
     win: *Win,
     maximizable: bool = true,
-    /// The buttons' boxes, as last laid out, left to right.
-    rects: [3]?ui.Rect = .{ null, null, null },
     /// Whether the bar sits at the window's top right (`fixed`), as the
     /// gallery puts it, or in a row in the layout.
     fixed: bool = false,
@@ -53,11 +51,6 @@ const App = struct {
             defer head.end();
             ui.spacer(c);
             kit.captionButtons(c, a.win, .{ .maximizable = a.maximizable });
-        }
-        a.rects = .{ null, null, null };
-        for (0..3) |i| {
-            const id = c.print("cap-{d}", .{i});
-            _ = id;
         }
     }
 };
@@ -123,4 +116,60 @@ test "caption buttons: they sit in a fixed bar, as the gallery puts them" {
     t.click(600 - 0.5 * w, 20);
     try testing.expectEqual(@as(u32, 1), win.closed);
     try testing.expectEqual(@as(u32, 0), win.minimized);
+}
+
+test "caption buttons: Close has visible ink at rest on a light title bar" {
+    var win: Win = .{};
+    var a: App = undefined;
+    var t: ui.Tester = undefined;
+    try setup(&a, &win, &t);
+    defer t.deinit();
+    const pixels = try t.render(testing.allocator);
+    defer pixels.deinit(testing.allocator);
+    var dark_pixels: usize = 0;
+    const scale = pixels.width / 600;
+    for (14 * scale..26 * scale) |y| for (570 * scale..588 * scale) |x| {
+        const offset = (y * pixels.width + x) * 4;
+        if (pixels.bytes[offset] < 128) dark_pixels += 1;
+    };
+    try testing.expect(dark_pixels > 0);
+    t.moveTo(580, 20);
+    t.settle(0.3);
+    const hovered = try t.render(testing.allocator);
+    defer hovered.deinit(testing.allocator);
+    const fill = (10 * scale * hovered.width + 560 * scale) * 4;
+    try testing.expect(hovered.bytes[fill + 2] > 170);
+    try testing.expect(hovered.bytes[fill + 1] < 80);
+}
+
+test "caption buttons: the keyboard can reach and activate Close" {
+    var win: Win = .{};
+    var a: App = undefined;
+    var t: ui.Tester = undefined;
+    try setup(&a, &win, &t);
+    defer t.deinit();
+    for (0..3) |_| t.key(.tab);
+    t.key(.enter);
+    try testing.expectEqual(@as(u32, 1), win.closed);
+    try testing.expectEqual(@as(u32, 0), win.minimized);
+    try testing.expectEqual(@as(u32, 0), win.zooms);
+}
+
+test "caption buttons: the accessibility tree names the window actions" {
+    var win: Win = .{};
+    var a: App = undefined;
+    var t: ui.Tester = undefined;
+    try setup(&a, &win, &t);
+    defer t.deinit();
+    win.zoomed = true;
+    t.frame();
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var elements: std.ArrayList(ui.access.Element) = .empty;
+    try ui.access.tree(&t.ctx, arena.allocator(), &elements);
+    try testing.expectEqual(@as(usize, 3), elements.items.len);
+    for (elements.items, [_][]const u8{ "Minimize", "Restore", "Close" }) |element, label| {
+        try testing.expectEqual(ui.access.Role.button, element.role);
+        try testing.expectEqualStrings(label, element.label);
+    }
 }

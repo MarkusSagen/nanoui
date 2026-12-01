@@ -61,6 +61,15 @@ const Glyph = enum {
     restore,
     close,
 
+    fn label(g: Glyph) []const u8 {
+        return switch (g) {
+            .minimize => "Minimize",
+            .maximize => "Maximize",
+            .restore => "Restore",
+            .close => "Close",
+        };
+    }
+
     fn icon(g: Glyph) []const u8 {
         return switch (g) {
             .minimize => "minus",
@@ -123,7 +132,8 @@ fn caption(c: *ui.Context, g: Glyph, opts: CaptionOptions) ui.Interaction {
     const th = c.theme;
     var b = ui.div(c).row().w(opts.width).hFull().itemsCenter().justifyCenter().control();
     if (opts.maximize) b = b.windowMaximize();
-    const it = b.interaction();
+    const it = c.interact(b.index, .{ .focusable = true });
+    c.addA11y(b.index, .button, g.label(), "", false, true);
     defer b.end();
     // Windows 11's caption reacts at once; this is near enough to read as
     // instant while still easing, rather than a hard switch.
@@ -133,7 +143,7 @@ fn caption(c: *ui.Context, g: Glyph, opts: CaptionOptions) ui.Interaction {
     if (g.fill()) |fill| {
         // Red under the pointer, deeper while pressed.
         n.style.background = fill.mix(.black, press * 0.12).alpha(hover);
-        ui.icon(c, g.icon(), .{ .size = g.size(glyph_points), .weight = g.weight(), .color = Color.white, .frame = opts.width });
+        ui.icon(c, g.icon(), .{ .size = g.size(glyph_points), .weight = g.weight(), .color = if (hover >= 0.5) Color.white else th.text, .frame = opts.width });
     } else {
         n.style.background = th.text.alpha((wash + press_step * press) * hover);
         ui.icon(c, g.icon(), .{ .size = g.size(glyph_points), .weight = g.weight(), .color = th.text, .frame = opts.width });

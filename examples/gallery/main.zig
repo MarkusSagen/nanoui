@@ -151,21 +151,21 @@ pub const Gallery = struct {
             defer ui.end(c);
             sidebar.view(g, c);
             g.content(c);
-            // The window's own buttons, at the window's top right over the
-            // page's heading. macOS keeps its traffic lights, and GTK keeps
-            // its own caption (`.hidden` there only lets content under it),
-            // so this is Windows, where `chrome.zig` takes the system caption
-            // away and the view draws its band.
-            if (comptime !web and @import("builtin").os.tag == .windows) {
-                if (g.window) |win| {
-                    // Windows' caption: flush with the window's top edge, as
-                    // the system's own is, and only as wide as the buttons,
-                    // so the rest of the heading stays the page's.
-                    const buttons = 3 * kit.caption.width;
-                    const bar = ui.div(c).row().fixed().offset(c.size.w - buttons, 0).h(kit.caption.height).itemsStretch().layer(1);
-                    defer bar.end();
-                    kit.captionButtons(c, win, .{});
-                }
+        }
+        // The window's own buttons, at the window's top right over the
+        // page's heading. macOS keeps its traffic lights, and GTK keeps
+        // its own caption (`.hidden` there only lets content under it),
+        // so this is Windows, where `chrome.zig` takes the system caption
+        // away and the view draws its band.
+        if (comptime !web and @import("builtin").os.tag == .windows) {
+            if (g.window) |win| {
+                // Windows' caption: flush with the window's top edge, as
+                // the system's own is, and only as wide as the buttons,
+                // so the rest of the heading stays the page's.
+                const buttons = 3 * kit.caption.width;
+                const bar = ui.div(c).row().fixed().offset(c.size.w - buttons, 0).h(kit.caption.height).itemsStretch().layer(1);
+                defer bar.end();
+                kit.captionButtons(c, win, .{});
             }
         }
         g.palette.overlay(g, c);
