@@ -19,6 +19,26 @@ fn initGallery(g: *Gallery) void {
     g.items[1].done = true;
 }
 
+test "the compact Gallery keeps Add Task clear of the caption band" {
+    const Harness = struct {
+        fn view(g: *Gallery, c: *ui.Context) void {
+            phone.view(g, c, kit.caption.height);
+        }
+    };
+    var g: Gallery = .{};
+    defer g.deinit();
+    var t: ui.Tester = undefined;
+    try t.init(testing.allocator, .init(&g, Harness.view), .{ .width = 390, .height = 650 });
+    defer t.deinit();
+    t.settle(1);
+    const top: f32 = if (@import("builtin").os.tag == .macos) 44 else 16;
+    t.click(344, top + 8);
+    try testing.expect(!g.open);
+    t.click(344, top + kit.caption.height + 22);
+    try testing.expect(g.open);
+    try testing.expectEqual(@as(usize, 1), g.page);
+}
+
 test "every gallery page builds and settles at desktop and phone sizes" {
     var g: Gallery = .{};
     defer g.deinit();

@@ -58,14 +58,16 @@ fn canvas(th: ui.Theme) ui.Color {
     return th.background;
 }
 
-pub fn view(g: anytype, c: *ui.Context) void {
+pub fn view(g: anytype, c: *ui.Context, caption_height: f32) void {
     const mac = @import("builtin").os.tag == .macos;
     if (mac) c.title_bar_height = 38;
     const mac_top: f32 = if (mac) 28 else 0;
     const th = c.theme;
     const w = c.size.w;
-    const root = ui.div(c).sizeFull().clip().bg(canvas(th));
+    const root = ui.div(c).sizeFull().column().pt(caption_height).clip().bg(canvas(th));
     defer root.end();
+    const body = ui.div(c).wFull().grow().clip();
+    defer body.end();
     {
         // The list slides back a little under the page pushed over it.
         const f = motion.frame(c, .{
@@ -74,14 +76,14 @@ pub fn view(g: anytype, c: *ui.Context) void {
         });
         const under = ui.div(c).sizeFull().motion(f);
         defer under.end();
-        home(g, c);
+        home(g, c, mac_top);
     }
     if (motion.present(c, "pushed", g.open, .{
         .initial = .{ .x = w },
         .exit = .{ .x = w },
         .transition = .{ .spring = push },
     })) |f| {
-        const screen = ui.div(c).absolute().offset(0, 0).w(w).h(c.size.h).column().clip().bg(canvas(th))
+        const screen = ui.div(c).absolute().offset(0, 0).w(w).h(@max(0, c.size.h - caption_height)).column().clip().bg(canvas(th))
             .shadow(.{ .color = .{ .a = if (th.dark) 0.5 else 0.12 }, .blur = 24, .x = -4 }).motion(f);
         defer screen.end();
         {
@@ -90,8 +92,8 @@ pub fn view(g: anytype, c: *ui.Context) void {
             if (glassButton(c, "chevron.right", std.math.pi)) g.open = false;
         }
         // A row, so the page's own grow() takes the width.
-        const body = ui.div(c).row().wFull().grow();
-        defer body.end();
+        const content = ui.div(c).row().wFull().grow();
+        defer content.end();
         g.content(c);
     }
     // Escape (Android's Back) returns too, once the page didn't take it
@@ -108,10 +110,9 @@ fn glassButton(c: *ui.Context, icon: []const u8, rotation: f32) bool {
     return b.clicked();
 }
 
-fn home(g: anytype, c: *ui.Context) void {
+fn home(g: anytype, c: *ui.Context, chrome_top: f32) void {
     const th = c.theme;
-    const mac_top: f32 = if (@import("builtin").os.tag == .macos) 28 else 0;
-    const sc = ui.div(c).column().sizeFull().scrollY().pt(16 + mac_top).pb(gutter);
+    const sc = ui.div(c).column().sizeFull().scrollY().pt(16 + chrome_top).pb(gutter);
     defer sc.end();
     {
         const head = ui.div(c).column().wFull().px(gutter).gap(4);

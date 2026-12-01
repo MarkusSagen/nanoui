@@ -149,6 +149,12 @@ test "caption buttons: the keyboard can reach and activate Close" {
     try setup(&a, &win, &t);
     defer t.deinit();
     for (0..3) |_| t.key(.tab);
+    t.frame();
+    for (t.ctx.nodes.items) |node| {
+        if (node.id != t.ctx.focus) continue;
+        try testing.expectEqual(t.ctx.theme.accent, node.style.border);
+        break;
+    } else return error.MissingFocusedCaption;
     t.key(.enter);
     try testing.expectEqual(@as(u32, 1), win.closed);
     try testing.expectEqual(@as(u32, 0), win.minimized);

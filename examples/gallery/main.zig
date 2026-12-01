@@ -138,8 +138,9 @@ pub const Gallery = struct {
             .system => null,
         };
         g.palette.handleShortcuts(g, c);
+        const caption_window = if (!web and @import("builtin").os.tag == .windows) g.window else null;
         if (phone.compact(c)) {
-            phone.view(g, c);
+            phone.view(g, c, if (caption_window != null) kit.caption.height else 0);
         } else {
             // The desktop shows the Kit demo as a page per component.
             if (g.page == catalog.kit_demo) g.page = catalog.first_component;
@@ -157,16 +158,14 @@ pub const Gallery = struct {
         // its own caption (`.hidden` there only lets content under it),
         // so this is Windows, where `chrome.zig` takes the system caption
         // away and the view draws its band.
-        if (comptime !web and @import("builtin").os.tag == .windows) {
-            if (g.window) |win| {
-                // Windows' caption: flush with the window's top edge, as
-                // the system's own is, and only as wide as the buttons,
-                // so the rest of the heading stays the page's.
-                const buttons = 3 * kit.caption.width;
-                const bar = ui.div(c).row().fixed().offset(c.size.w - buttons, 0).h(kit.caption.height).itemsStretch().layer(1);
-                defer bar.end();
-                kit.captionButtons(c, win, .{});
-            }
+        if (caption_window) |win| {
+            // Windows' caption: flush with the window's top edge, as
+            // the system's own is, and only as wide as the buttons,
+            // so the rest of the heading stays the page's.
+            const buttons = 3 * kit.caption.width;
+            const bar = ui.div(c).row().fixed().offset(c.size.w - buttons, 0).h(kit.caption.height).itemsStretch().layer(1);
+            defer bar.end();
+            kit.captionButtons(c, win, .{});
         }
         g.palette.overlay(g, c);
     }

@@ -140,6 +140,10 @@ fn caption(c: *ui.Context, g: Glyph, opts: CaptionOptions) ui.Interaction {
     const hover = c.animate(it.id, 0x43415054, if (it.hovered) 1 else 0, 40);
     const press = c.animate(it.id, 0x43415055, if (it.pressed) 1 else 0, 40);
     const n = c.node(b.index);
+    if (it.focused and c.keyboard_modality and c.focus_ring == null) {
+        n.style.border = th.accent;
+        n.style.border_width = 2;
+    }
     if (g.fill()) |fill| {
         // Red under the pointer, deeper while pressed.
         n.style.background = fill.mix(.black, press * 0.12).alpha(hover);
