@@ -145,7 +145,6 @@ pub const Demo = struct {
             "                      (with a material; without one it keeps its frame)",
             "skip_taskbar = true  ->  WS_EX_TOOLWINDOW: out of the taskbar and Alt-Tab",
             "a material           ->  WS_EX_NOREDIRECTIONBITMAP + a composition swap chain",
-            "opacity < 1, no mat. ->  WS_EX_LAYERED + SetLayeredWindowAttributes",
         }) |line| ui.text(c, line, .{ .size = 12, .mono = true, .color = th.muted });
         ui.text(c, "Both windows on this page present through DirectComposition, because both can show a " ++
             "material: the second one is made ready for it and this one starts with it. A composition window " ++
@@ -155,8 +154,9 @@ pub const Demo = struct {
         // all. A modern build where DirectComposition itself cannot be made —
         // some RDP sessions, some VMs — is not something this can see, so the
         // line is scoped to what it knows rather than promising more.
-        if (!nanoui.windows_backdrop.supported(.mica))
+        if (comptime windows) if (!nanoui.windows_backdrop.supported(.mica)) {
             ui.text(c, "This build of Windows has no system materials, so neither window will show one.", .{ .size = 11, .color = th.muted, .wrap = true });
+        };
         ui.text(c, "That is why `opacity` cannot reach either of them while a material is on: the system draws " ++
             "the material, and this window has no alpha of its own to give. Cover is the control that washes " ++
             "the material back, and it is the only continuous control over such a window.", .{ .size = 12, .color = th.muted, .wrap = true });
@@ -221,10 +221,7 @@ pub const Demo = struct {
     /// nothing else.
     fn applyDemo(d: *Demo, _: ?*nanoui.Window) void {
         const w = d.demo_window orelse return;
-        if (comptime windows) {
-            nanoui.windows_chrome.setBackdrop(w, d.demo_backdrop, .{ .opacity = d.demo_cover });
-        }
-        if (w.surface) |s| s.requestFrame();
+        w.setBackdrop(d.demo_backdrop, .{ .opacity = d.demo_cover });
     }
 
     /// The gallery's own window: its material and its cover. Never the second
@@ -232,8 +229,7 @@ pub const Demo = struct {
     fn applyHost(d: *Demo, host_window: ?*nanoui.Window) void {
         if (comptime !windows) return;
         const w = host_window orelse return;
-        nanoui.windows_chrome.setBackdrop(w, d.host_backdrop, .{ .opacity = d.host_cover });
-        if (w.surface) |s| s.requestFrame();
+        w.setBackdrop(d.host_backdrop, .{ .opacity = d.host_cover });
     }
 
     pub fn closed(ctx: *anyopaque, w: *nanoui.Window) void {

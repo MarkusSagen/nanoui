@@ -186,7 +186,7 @@ test "a premultiplied clear keeps every channel at or below its alpha" {
         for ([_]f32{ 0.0, 0.1, 0.5, 0.9, 1.0 }) |o| {
             // The rule `clearColour` follows for a composition window with no
             // material: every channel scaled by the opacity, alpha included.
-            const clear: types.Color = .{ .r = c.r * o, .g = c.g * o, .b = c.b * o, .a = o };
+            const clear = @import("surface_gpu.zig").premultiplyClear(c.alpha(o));
             try testing.expect(clear.r <= clear.a + 0.001);
             try testing.expect(clear.g <= clear.a + 0.001);
             try testing.expect(clear.b <= clear.a + 0.001);

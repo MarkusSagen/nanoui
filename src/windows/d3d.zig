@@ -210,7 +210,7 @@ pub const Presenter = struct {
             if (dxgi_dev) |xd| {
                 defer xd.release();
                 comp = @import("dcomp.zig").Composition.init(hwnd, xd) catch |e| blk: {
-                    std.log.err("nanoui: DirectComposition failed: {t}; the window falls back to an opaque one", .{e});
+                    std.log.err("nanoui: DirectComposition failed: {t}", .{e});
                     break :blk null;
                 };
                 // The chain must be the visual's content, or the visual draws
@@ -223,18 +223,10 @@ pub const Presenter = struct {
             }
         }
 
-        // A composition chain with no visual carries nothing to the screen.
-        //
-        // The style is deliberately *not* rewritten here. Clearing
-        // `WS_EX_NOREDIRECTIONBITMAP` after creation does not make the DWM
-        // allocate a redirection surface — it decided at `CreateWindowExW` —
-        // so the window would go on having none while every reader of the
-        // style believed otherwise, and the mismatch is not recoverable by
-        // putting the style back. The honest report is the log line above and
-        // a presenter that fails to present: a window whose material could not
-        // be honoured, rather than one pretending it was.
-        if (premultiplied and comp == null)
-            std.log.err("nanoui: this window has no composition visual, so its frames cannot reach the screen", .{});
+        // A composition presenter is only usable when its visual exists.
+        // Return through the existing errdefers and let the surface's retry
+        // budget handle this case.
+        if (premultiplied and comp == null) return error.DirectComposition;
         return .{ .device = dev, .context = ctx, .swap = swap_out, .width = desc.width, .height = desc.height, .comp = comp };
     }
 

@@ -48,7 +48,7 @@ pub fn wantsGpu(self: *Surface) bool {
 ///     window's own `opacity`, which is how `setOpacity` reaches a window whose
 ///     frames carry alpha (`SetLayeredWindowAttributes` cannot touch a chain);
 ///   * anything else: the theme's background, opaque.
-pub fn clearColour(self: *const Surface) types.Color {
+fn straightClearColour(self: *const Surface) types.Color {
     if (!alphaClient(self)) return self.ctx.theme.background;
     // With a material the frame is cleared to NOTHING: the DWM draws behind
     // the client area and an opaque clear would cover it. This is not where a
@@ -56,14 +56,16 @@ pub fn clearColour(self: *const Surface) types.Color {
     // black sheet over the material, which is exactly what "the material
     // stopped working" looked like.
     if (self.window.backdrop.isMaterial()) return types.Color.transparent;
-    // Premultiplied, like the chain: `DXGI_ALPHA_MODE_PREMULTIPLIED` scales
-    // each colour by the alpha, and a channel that is greater than the alpha
-    // makes source-over add instead of blend. `Color.alpha` scales only the
-    // alpha, so a half-opaque theme background handed to this chain would write
-    // bright-and-washed-out rather than faded. Every channel is scaled here.
-    const o: f32 = @floatCast(self.window.opacity);
-    const b = self.ctx.theme.background;
-    return .{ .r = b.r * o, .g = b.g * o, .b = b.b * o, .a = o };
+    return self.ctx.theme.background.alpha(@floatCast(self.window.opacity));
+}
+
+pub fn premultiplyClear(color: types.Color) types.Color {
+    return .{ .r = color.r * color.a, .g = color.g * color.a, .b = color.b * color.a, .a = color.a };
+}
+
+pub fn clearColour(self: *const Surface) types.Color {
+    const color = straightClearColour(self);
+    return if (alphaClient(self)) premultiplyClear(color) else color;
 }
 
 /// Whether the window's frames keep their alpha, so the DWM's layer shows
@@ -109,6 +111,7 @@ pub fn paintGpu(self: *Surface, h: w.HWND) bool {
     const pw: u32 = @intFromFloat(@max(1, @round(self.size.w * self.scale)));
     const ph: u32 = @intFromFloat(@max(1, @round(self.size.h * self.scale)));
     if (self.presenter == null) {
+        if (self.chain_tries > chain_tries_before_giving_up) return false;
         self.presenter = d3d.Presenter.initAlpha(h, pw, ph, alphaClient(self)) catch |e| {
             // Not `no_d3d`: that is "this build cannot use Direct3D at all", and
             // it is permanent. This is one failed creation, and the window's own
@@ -144,6 +147,7 @@ pub fn paintGpu(self: *Surface, h: w.HWND) bool {
             nameCpu(self);
             return false;
         };
+        self.chain_tries = 0;
         // The beat is this swap chain's monitor's from now on.
         @import("surface_pace.zig").updateOutput(self);
         self.display_info = self.presenter.?.displayInfo();
@@ -171,11 +175,6 @@ pub fn paintGpu(self: *Surface, h: w.HWND) bool {
         self.gpu = d3d11.Renderer.initOn(@ptrCast(d3d.Presenter.deviceOf(p)), @ptrCast(d3d.Presenter.contextOf(p)), cache_root) catch {
             self.no_gpu = true;
             nameCpu(self);
-            // Asked again for the next frame: `no_gpu` is cleared by `release`,
-            // and a composition window has no other path to the screen — a
-            // renderer that could not be made once settles into a blank window
-            // if nothing is ever asked again.
-            self.requestFrame();
             return false;
         };
     }
@@ -307,13 +306,7 @@ pub fn present(self: *Surface, h: w.HWND) bool {
     if (self.no_d3d) return false;
     const pw: u32 = @intCast(self.pixels.width);
     const ph: u32 = @intCast(self.pixels.height);
-    if (self.presenter == null) {
-        self.presenter = d3d.Presenter.initAlpha(h, pw, ph, alphaClient(self)) catch |e| {
-            std.log.warn("nanoui: no swap chain to present into yet: {t}", .{e});
-            return false;
-        };
-    }
-    const p = &self.presenter.?;
+    const p = if (self.presenter) |*presenter| presenter else return false;
     // The CPU's pixels are BGRA8: an scRGB chain goes back first.
     if (p.extended) {
         _ = p.setExtended(false);
@@ -346,7 +339,7 @@ pub fn shown(self: *Surface) canvas.Frame {
     // into the chain, so the two paths must agree on the background of every
     // window kind — a `transparent` one sends this alpha to the DWM through
     // `UpdateLayeredWindow`, a composition one through its swap chain.
-    const clear = if (self.window.transparent) types.Color.transparent else clearColour(self);
+    const clear = if (self.window.transparent) types.Color.transparent else straightClearColour(self);
     return .{ .instances = self.instances.items, .text = &self.text, .clear = clear, .size = self.size, .scale = self.scale, .textures = self.ctx.textures.items, .gradients = self.ctx.gradients.items };
 }
 
@@ -369,7 +362,9 @@ pub fn invalidate(self: *Surface) void {
     // A GPU frame draws the whole client area, so there is no damage to work
     // out (and no CPU pixels to keep for it). The CPU path still finds what
     // changed.
-    if (self.gpu != null) {
+    const retry = self.presenter == null and self.chain_tries > 0 and
+        self.chain_tries <= chain_tries_before_giving_up and wantsGpu(self);
+    if (self.gpu != null or retry) {
         _ = w.InvalidateRect(h, null, 0);
     } else if (self.pixels.damage(shown(self))) |d| {
         const rect: w.RECT = .{ .left = @intCast(d[0]), .top = @intCast(d[1]), .right = @intCast(d[2]), .bottom = @intCast(d[3]) };
@@ -442,13 +437,11 @@ pub fn paint(self: *Surface, h: w.HWND) void {
     if (px.bytes.len == 0) return;
     // The swap chain can show the canvas's pixels too — but never on a
     // layered window, for the same reason `paintGpu` stands down above.
-    if (wantsGpu(self) and self.presenter != null and present(self, h)) return;
+    if (wantsGpu(self) and present(self, h)) return;
     // A negative height: rows from the top, as the renderer writes them.
     // GDI copies only what was invalidated.
     const info: w.BITMAPINFOHEADER = .{ .biWidth = @intCast(px.width), .biHeight = -@as(i32, @intCast(px.height)) };
     _ = w.SetDIBitsToDevice(dc, 0, 0, @intCast(px.width), @intCast(px.height), 0, 0, 0, @intCast(px.height), px.bytes.ptr, &info, 0);
-    // The frame is on the window: the GPU is made behind the next one.
-    if (wantsGpu(self) and self.presenter == null) _ = paintGpu(self, h);
 }
 
 /// `NANOUI_DUMP`, on F12: draws the frame whole beside what the canvas
