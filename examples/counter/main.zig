@@ -6,15 +6,20 @@ const ui = nanoui.ui;
 const Counter = struct {
     n: i64 = 0,
 
+    pub fn decrement(s: *Counter) void {
+        s.n -= 1;
+    }
+
+    pub fn increment(s: *Counter) void {
+        s.n += 1;
+    }
+
+    pub fn reset(s: *Counter) void {
+        s.n = 0;
+    }
+
     fn view(s: *Counter, c: *ui.Context) void {
-        ui.column(c, .{ .width = .fill, .height = .fill, .align_items = .center, .justify = .center, .gap = 16 });
-        defer ui.end(c);
-        ui.textf(c, .{ .size = 56, .weight = .bold }, "{d}", .{s.n});
-        ui.row(c, .{ .gap = 8 });
-        defer ui.end(c);
-        if (ui.button(c, "−", .{ .size = 16 }).clicked) s.n -= 1;
-        if (ui.button(c, "Increment", .{ .variant = .primary, .size = 16 }).clicked) s.n += 1;
-        if (ui.button(c, "Reset", .{ .variant = .ghost, .size = 16, .disabled = s.n == 0 }).clicked) s.n = 0;
+        @import("authoring-generated.zig").view(s, c);
     }
 };
 

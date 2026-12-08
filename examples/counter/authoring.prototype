@@ -1,0 +1,6 @@
+column
+value
+row
+button less "−" decrement
+button more "Increment" increment
+button reset "Reset" reset
